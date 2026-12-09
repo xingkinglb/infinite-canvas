@@ -117,19 +117,30 @@ function ImageResults({ log, actions }: { log: ImageLog; actions: CreateEntryAct
     );
 }
 
-function CollectImageButton({ log, image }: { log: ImageLog; image: StoredOutputImage }) {
+/** 图片右上角的悬浮收藏星标：未收藏时半透明描边，已收藏时实心紫星常驻显示。 */
+function CollectImageStar({ log, image }: { log: ImageLog; image: StoredOutputImage }) {
     // 生图是抽卡式产出，按图片判断是否已收藏，同一提示词的不同图各自独立。
     const collected = usePromptCollectionStore((state) => state.items.some((item) => Boolean(image.storageKey) && item.coverKey === image.storageKey));
     const add = usePromptCollectionStore((state) => state.add);
     return (
-        <ResultButton
-            label={collected ? "已收藏" : "收藏"}
-            icon={<Star className={cn("size-3.5", collected && "fill-current text-primary")} />}
-            onClick={() => {
+        <button
+            type="button"
+            aria-label={collected ? "取消收藏这张图" : "收藏这张图"}
+            title={collected ? "取消收藏" : "收藏"}
+            onClick={(event) => {
+                event.stopPropagation();
                 add({ prompt: log.prompt, kind: log.kind, model: log.model, config: log.config, sourceLogId: log.id }, image.storageKey);
-                toast.success(collected ? "这张图已在收藏中" : "已收藏这张图与提示词", workbenchMessageOptions.success);
+                toast.success(collected ? "已取消收藏" : "已收藏这张图与提示词", workbenchMessageOptions.success);
             }}
-        />
+            className={cn(
+                "absolute right-2 top-2 z-10 grid size-8 cursor-pointer place-items-center rounded-full backdrop-blur transition",
+                collected
+                    ? "bg-primary text-primary-foreground opacity-100"
+                    : "bg-black/45 text-white opacity-0 hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100",
+            )}
+        >
+            <Star className={cn("size-4", collected && "fill-current")} />
+        </button>
     );
 }
 
@@ -138,9 +149,12 @@ function ImageResult({ log, image, index, actions }: { log: ImageLog; image: Sto
     const [referencing, setReferencing] = useState(false);
     return (
         <div className="flex min-w-0 flex-col gap-1.5">
-            <button type="button" className="relative block aspect-square w-full cursor-zoom-in overflow-hidden rounded-xl bg-muted" aria-label={`查看生成结果 ${index + 1}`} onClick={() => actions.onPreviewImage(image, log.images)}>
-                {image.storageKey ? <ImageThumbnail storageKey={image.storageKey} alt={`生成结果 ${index + 1}`} className="size-full" /> : <img src={image.dataUrl} alt={`生成结果 ${index + 1}`} className="size-full object-cover" />}
-            </button>
+            <div className="group relative">
+                <button type="button" className="relative block aspect-square w-full cursor-zoom-in overflow-hidden rounded-xl bg-muted" aria-label={`查看生成结果 ${index + 1}`} onClick={() => actions.onPreviewImage(image, log.images)}>
+                    {image.storageKey ? <ImageThumbnail storageKey={image.storageKey} alt={`生成结果 ${index + 1}`} className="size-full" /> : <img src={image.dataUrl} alt={`生成结果 ${index + 1}`} className="size-full object-cover" />}
+                </button>
+                <CollectImageStar log={log} image={image} />
+            </div>
             <p className="truncate px-1 text-[11px] tabular-nums text-muted-foreground">
                 {image.width && image.height ? `${image.width} × ${image.height}` : "— × —"} · {formatBytes(image.bytes)} · {formatDuration(image.durationMs)}
             </p>
@@ -154,7 +168,6 @@ function ImageResult({ log, image, index, actions }: { log: ImageLog; image: Sto
                     try { await actions.onAddReference(image); } finally { setReferencing(false); }
                 }} />
                 <ResultButton label="下载" icon={<Download className="size-3.5" />} onClick={() => void actions.onDownloadImage(image)} />
-                <CollectImageButton log={log} image={image} />
             </div>
         </div>
     );
