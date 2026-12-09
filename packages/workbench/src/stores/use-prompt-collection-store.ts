@@ -22,7 +22,7 @@ export type PromptCollection = {
     /** 收藏时对应生成记录首图的 storageKey，用于列表缩略图。 */
     coverKey?: string;
     /** 生成参数快照，复用时可还原尺寸、画质与数量。 */
-    config: CreateLog["config"];
+    config?: CreateLog["config"];
     sourceLogId: string;
     createdAt: number;
     usedAt: number;
@@ -31,9 +31,17 @@ export type PromptCollection = {
 
 const PROMPT_COLLECTION_STORE_KEY = "infinite-canvas-v1:prompt_collection_store";
 
+type PromptDraft = {
+    prompt: string;
+    kind: CreateKind;
+    model: string;
+    config?: CreateLog["config"];
+    sourceLogId?: string;
+};
+
 type PromptCollectionStore = {
     items: PromptCollection[];
-    add: (log: CreateLog, coverKey?: string) => PromptCollection;
+    add: (draft: PromptDraft, coverKey?: string) => PromptCollection;
     remove: (id: string) => void;
     update: (id: string, patch: Partial<Pick<PromptCollection, "title" | "tags" | "prompt">>) => void;
     markUsed: (id: string) => void;
@@ -49,8 +57,8 @@ export const usePromptCollectionStore = create<PromptCollectionStore>()(
     persist<PromptCollectionStore, [], [], Pick<PromptCollectionStore, "items">>(
         (publish, get) => ({
             items: [],
-            add: (log, coverKey) => {
-                const prompt = normalizePrompt(log.prompt);
+            add: (draft, coverKey) => {
+                const prompt = normalizePrompt(draft.prompt);
                 const existing = get().findByPrompt(prompt);
                 // 同一段提示词只保留一条，重复收藏只累加使用次数并置顶。
                 if (existing) {
@@ -62,12 +70,12 @@ export const usePromptCollectionStore = create<PromptCollectionStore>()(
                     id: nanoid(),
                     title: titleOf(prompt),
                     prompt,
-                    kind: log.kind,
-                    model: log.model,
+                    kind: draft.kind,
+                    model: draft.model,
                     tags: [],
                     coverKey,
-                    config: log.config,
-                    sourceLogId: log.id,
+                    config: draft.config,
+                    sourceLogId: draft.sourceLogId ?? "",
                     createdAt: Date.now(),
                     usedAt: Date.now(),
                     useCount: 1,

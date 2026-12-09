@@ -1,7 +1,10 @@
-import { BookOpen, FolderPlus, LoaderCircle, Plus, Send, SlidersHorizontal, Square, X } from "lucide-react";
-import { useId, useRef, type ReactNode } from "react";
+import { BookmarkCheck, BookOpen, FolderPlus, LoaderCircle, Plus, Send, SlidersHorizontal, Square, Star, X } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { motion } from "motion/react";
+import { Dialog } from "radix-ui";
+import { toast } from "sonner";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
+import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@infinite-canvas/plugin-sdk/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@infinite-canvas/plugin-sdk/ui/tooltip";
@@ -18,6 +21,8 @@ import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { AiConfig } from "@workbench/stores/use-config-store";
 import type { ReferenceImage } from "@workbench/types/image";
 import type { CreateMode } from "@workbench/services/create/logs";
+import { normalizePrompt, usePromptCollectionStore, type PromptCollection } from "@workbench/stores/use-prompt-collection-store";
+import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { CreationPromptEditor } from "./create-prompt-editor";
 
 const createTypes = [["agent", "Agent 模式", "Agent"], ["image", "图片创作", "图片"], ["video", "视频创作", "视频"], ["audio", "音频创作", "音频"]] as const;
@@ -54,6 +59,21 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
             ? `${videoResolutionLabel(config.vquality)} · ${videoSizeLabel(config.videoSize)} · ${videoSecondsLabel(config.videoSeconds)}`
             : `${audioVoiceLabel(config.audioVoice)} · ${audioFormatLabel(config.audioFormat)} · ${audioSpeedLabel(config.audioSpeed)}`;
     const modelKey = type === "agent" ? "textModel" : type === "image" ? "imageModel" : type === "video" ? "videoModel" : "audioModel";
+    const collections = usePromptCollectionStore((state) => state.items);
+    const addCollection = usePromptCollectionStore((state) => state.add);
+    const [picking, setPicking] = useState(false);
+    // 输入框里的提示词已收藏时，星标常亮，避免重复收藏。
+    const collected = Boolean(prompt.trim()) && collections.some((item) => item.prompt === normalizePrompt(prompt));
+    const collectCurrent = () => {
+        if (!prompt.trim()) return;
+        if (collected) {
+            toast.success("已在提示词收藏中", workbenchMessageOptions.success);
+            return;
+        }
+        // 这里没有生成记录，直接用当前模式与模型拼一条收藏。
+        addCollection({ prompt, kind: type === "agent" ? "image" : type, model: config[modelKey] || config.model, config });
+        toast.success("已收藏到提示词", workbenchMessageOptions.success);
+    };
     return (
         <div className={inline ? "relative w-full" : "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background to-transparent px-3 pb-3 pt-12 sm:px-6 sm:pb-5"}>
             <div className="pointer-events-auto mx-auto max-w-[1000px] rounded-[24px] border bg-card px-3 pb-3 pt-3 sm:px-4 shadow-[0_16px_50px_rgba(0,0,0,0.09)]">
@@ -156,6 +176,8 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                         </PopoverContent>
                     </Popover>}
                     <TooltipProvider>
+                        <ComposerTool label="收藏当前提示词" icon={<Star className={cn("size-4", collected && "fill-current text-primary")} />} onClick={collectCurrent} disabled={!prompt.trim()} />
+                        <ComposerTool label="从收藏应用" icon={<BookmarkCheck className="size-4" />} onClick={() => setPicking(true)} />
                         <ComposerTool label="提示词库" icon={<BookOpen className="size-4" />} onClick={onOpenPrompts} />
                         <ComposerTool label="我的资产" icon={<FolderPlus className="size-4" />} onClick={onOpenAssets} />
                     </TooltipProvider>
@@ -176,15 +198,64 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                     event.target.value = "";
                 }}
             />
+            <CollectionPicker open={picking} onOpenChange={setPicking} onPick={(item) => {
+                // 一键应用：提示词、创作类型、模型与生成参数一起还原。
+                onPromptChange(item.prompt);
+                onTypeChange(item.kind);
+                const saved = item.config as Record<string, unknown> | undefined;
+                if (saved) {
+                    for (const [key, value] of Object.entries(saved)) {
+                        if (value === undefined || value === null || value === "" || key === "channels") continue;
+                        updateConfig(key as never, value as never);
+                    }
+                }
+                usePromptCollectionStore.getState().markUsed(item.id);
+                setPicking(false);
+                toast.success("已应用提示词与参数", workbenchMessageOptions.success);
+            }} />
         </div>
     );
 }
 
-function ComposerTool({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {
+/** 输入框旁的收藏选择器：点一条即把提示词与应用参数一起带进来。 */
+function CollectionPicker({ open, onOpenChange, onPick }: { open: boolean; onOpenChange: (open: boolean) => void; onPick: (item: PromptCollection) => void }) {
+    const items = usePromptCollectionStore((state) => state.items);
+    const [keyword, setKeyword] = useState("");
+    const visible = items.filter((item) => !keyword.trim() || `${item.title} ${item.prompt}`.toLowerCase().includes(keyword.trim().toLowerCase()));
+    return (
+        <Dialog.Root open={open} onOpenChange={onOpenChange}>
+            <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/50" />
+                <Dialog.Content aria-describedby={undefined} data-canvas-no-zoom
+                    className="fixed left-1/2 top-1/2 z-[1000] w-[calc(100%-16px)] max-w-[720px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl bg-background shadow-xl outline-none">
+                    <div className="border-b p-4">
+                        <Dialog.Title className="text-base font-semibold">从收藏应用</Dialog.Title>
+                        <Input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索收藏的提示词" className="mt-2 h-9" />
+                    </div>
+                    <div className="thin-scrollbar max-h-[52dvh] overflow-y-auto p-3">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            {visible.map((item) => (
+                                <button key={item.id} type="button" onClick={() => onPick(item)}
+                                    className="cursor-pointer rounded-lg border border-border p-2 text-left transition hover:border-primary/60 hover:bg-muted">
+                                    {item.coverKey ? <ImageThumbnail storageKey={item.coverKey} alt={item.title} className="mb-1.5 aspect-square w-full rounded object-cover" /> : null}
+                                    <div className="line-clamp-2 text-xs font-medium">{item.prompt}</div>
+                                    <div className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{item.model}</div>
+                                </button>
+                            ))}
+                        </div>
+                        {!visible.length && <p className="py-10 text-center text-sm text-muted-foreground">{items.length ? "没有找到匹配的提示词" : "还没有收藏"}</p>}
+                    </div>
+                </Dialog.Content>
+            </Dialog.Portal>
+        </Dialog.Root>
+    );
+}
+
+function ComposerTool({ label, icon, onClick, disabled }: { label: string; icon: ReactNode; onClick: () => void; disabled?: boolean }) {
     return (
         <Tooltip>
             <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>{icon}</Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>{icon}</Button>
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
         </Tooltip>

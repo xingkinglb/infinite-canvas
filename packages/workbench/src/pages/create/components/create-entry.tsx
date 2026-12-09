@@ -76,7 +76,7 @@ function CollectPromptButton({ log }: { log: CreateLog }) {
             className={cn("shrink-0", collected && "text-primary")}
             aria-pressed={collected}
             onClick={() => {
-                add(log, coverKey);
+                add({ prompt: log.prompt, kind: log.kind, model: log.model, config: log.config, sourceLogId: log.id }, coverKey);
                 toast.success(collected ? "已在提示词库中" : "已收藏到提示词库", workbenchMessageOptions.success);
             }}
         >
