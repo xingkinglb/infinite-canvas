@@ -115,6 +115,22 @@ function ImageResults({ log, actions }: { log: ImageLog; actions: CreateEntryAct
     );
 }
 
+function CollectImageButton({ log, image }: { log: ImageLog; image: StoredOutputImage }) {
+    // 以这一张图作为封面收藏；同一条提示词重复收藏时只换封面并累加次数。
+    const collected = usePromptCollectionStore((state) => state.items.some((item) => item.prompt === normalizePrompt(log.prompt) && item.coverKey === image.storageKey));
+    const add = usePromptCollectionStore((state) => state.add);
+    return (
+        <ResultButton
+            label={collected ? "已收藏" : "收藏"}
+            icon={<Star className={cn("size-3.5", collected && "fill-current text-primary")} />}
+            onClick={() => {
+                add({ prompt: log.prompt, kind: log.kind, model: log.model, config: log.config, sourceLogId: log.id }, image.storageKey);
+                toast.success(collected ? "已在提示词收藏中" : "已收藏这张图与提示词", workbenchMessageOptions.success);
+            }}
+        />
+    );
+}
+
 function ImageResult({ log, image, index, actions }: { log: ImageLog; image: StoredOutputImage; index: number; actions: CreateEntryActions }) {
     const [saving, setSaving] = useState(false);
     const [referencing, setReferencing] = useState(false);
@@ -136,6 +152,7 @@ function ImageResult({ log, image, index, actions }: { log: ImageLog; image: Sto
                     try { await actions.onAddReference(image); } finally { setReferencing(false); }
                 }} />
                 <ResultButton label="下载" icon={<Download className="size-3.5" />} onClick={() => void actions.onDownloadImage(image)} />
+                <CollectImageButton log={log} image={image} />
             </div>
         </div>
     );
