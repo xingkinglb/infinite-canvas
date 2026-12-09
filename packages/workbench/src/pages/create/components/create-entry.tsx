@@ -1,9 +1,11 @@
-import { Download, FolderPlus, ImagePlus, LoaderCircle, RotateCcw } from "lucide-react";
+import { Download, FolderPlus, ImagePlus, LoaderCircle, RotateCcw, Star } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 import type { StoredOutputAudio, StoredOutputImage, StoredOutputVideo } from "@infinite-canvas/shared/sync-records";
 import { ImageThumbnail } from "@workbench/components/image-thumbnail";
+import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { MediaPlayer } from "@workbench/components/media-player";
 import { audioFormatLabel, audioSpeedLabel, audioVoiceLabel } from "@workbench/lib/audio-generation";
 import { formatBytes, formatDuration } from "@workbench/lib/image-utils";
@@ -12,6 +14,7 @@ import { imageQualityLabel, imageSizeLabel } from "@workbench/components/image-s
 import { videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@workbench/components/video-settings-panel";
 import { Shimmer } from "@workbench/components/ai-elements/shimmer";
 import { modelOptionName } from "@workbench/stores/use-config-store";
+import { normalizePrompt, usePromptCollectionStore } from "@workbench/stores/use-prompt-collection-store";
 import type { ReferenceImage } from "@workbench/types/image";
 import type { AudioLog, CreateLog, ImageLog, VideoLog } from "@workbench/services/create/logs";
 
@@ -53,14 +56,37 @@ export function CreateEntry({ log, actions, hidePrompt = false }: { log: CreateL
                     {entrySummary(log).map((value) => <span key={value} className="truncate">{value}</span>)}
                 </div>
                 <Button variant="ghost" size="xs" className="shrink-0" onClick={() => actions.onReuse(log)}><RotateCcw data-icon="inline-start" />复用提示词</Button>
+                <CollectPromptButton log={log} />
             </div>
             <CreateEntryResults log={log} actions={actions} />
         </article>
     );
 }
 
-export function CreateEntryResults({ log, actions }: { log: CreateLog; actions: CreateEntryActions }) {
-    return log.kind === "image" ? <ImageResults log={log} actions={actions} /> : log.kind === "video" ? <VideoResults log={log} actions={actions} /> : <AudioResults log={log} actions={actions} />;
+function CollectPromptButton({ log }: { log: CreateLog }) {
+    const collected = usePromptCollectionStore((state) => state.items.some((item) => item.prompt === normalizePrompt(log.prompt)));
+    const add = usePromptCollectionStore((state) => state.add);
+    // 只存本地 storageKey；纯 Web 直连的 dataUrl 太大，不入库，卡片退化为文字。
+    const first = log.kind === "image" ? log.images[0] : undefined;
+    const coverKey = first?.storageKey;
+    return (
+        <Button
+            variant="ghost"
+            size="xs"
+            className={cn("shrink-0", collected && "text-primary")}
+            aria-pressed={collected}
+            onClick={() => {
+                add(log, coverKey);
+                toast.success(collected ? "已在提示词库中" : "已收藏到提示词库", workbenchMessageOptions.success);
+            }}
+        >
+            <Star data-icon="inline-start" className={cn(collected && "fill-current")} />
+            {collected ? "已收藏" : "收藏"}
+        </Button>
+    );
+}
+
+export function CreateEntryResults({ log, actions }: { log: CreateLog; actions: CreateEntryActions }) {    return log.kind === "image" ? <ImageResults log={log} actions={actions} /> : log.kind === "video" ? <VideoResults log={log} actions={actions} /> : <AudioResults log={log} actions={actions} />;
 }
 
 function ImageResults({ log, actions }: { log: ImageLog; actions: CreateEntryActions }) {
