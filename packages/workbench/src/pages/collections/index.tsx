@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "radix-ui";
 import { ImageIcon, Star, X } from "lucide-react";
@@ -17,6 +17,12 @@ export default function CollectionsPage() {
     const [detail, setDetail] = useState<PromptCollection | null>(null);
     const copyText = useCopyText();
     const visible = items.filter((item) => !keyword.trim() || `${item.title} ${item.prompt} ${item.tags.join(" ")}`.toLowerCase().includes(keyword.trim().toLowerCase()));
+    // 抽卡式收藏会把同一提示词的多张图分开存，列表按提示词分组，组内多图横向排列。
+    const groups = useMemo(() => {
+        const map = new Map<string, PromptCollection[]>();
+        for (const item of visible) map.set(item.prompt, [...(map.get(item.prompt) ?? []), item]);
+        return [...map.entries()];
+    }, [visible]);
 
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background">
@@ -24,26 +30,32 @@ export default function CollectionsPage() {
                 <div className="mx-auto max-w-7xl">
                     <div className="text-center">
                         <h1 className="text-2xl font-semibold">提示词收藏</h1>
-                        <p className="mt-1 text-sm text-muted-foreground">{`已收藏 ${items.length} 条，生成记录上点星标即可收入这里`}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{`${groups.length} 组提示词 · ${items.length} 张图，生成记录上点星标即可收入这里`}</p>
                     </div>
                     <div className="mt-6"><PromptSearch value={keyword} onChange={setKeyword} placeholder="搜索标题、内容或标签" /></div>
-                    <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                        {visible.map((item) => (
-                            <div key={item.id} className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-border transition hover:border-primary/60">
-                                <button type="button" className="block w-full cursor-zoom-in text-left" onClick={() => setDetail(item)} aria-label={`查看 ${item.title}`}>
-                                    <div className="aspect-square w-full bg-muted">
-                                        {item.coverKey ? <ImageThumbnail storageKey={item.coverKey} alt={item.title} className="size-full object-cover" /> : <div className="grid size-full place-items-center text-muted-foreground"><ImageIcon className="size-6" /></div>}
-                                    </div>
-                                    <div className="p-2">
-                                        <div className="line-clamp-2 text-sm font-medium leading-5">{item.prompt}</div>
-                                        <div className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{item.model}</div>
-                                    </div>
-                                </button>
-                                <button type="button" aria-label="取消收藏" onClick={() => { remove(item.id); toast.success("已取消收藏", workbenchMessageOptions.success); }}
-                                    className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-background/85 text-primary opacity-0 backdrop-blur transition group-hover:opacity-100 focus-visible:opacity-100">
-                                    <Star className="size-4 fill-current" />
-                                </button>
-                            </div>
+                    <div className="mt-5 space-y-6">
+                        {groups.map(([prompt, group]) => (
+                            <section key={prompt}>
+                                <p className="mb-2 line-clamp-2 text-sm text-muted-foreground">{prompt}</p>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                                    {group.map((item) => (
+                                        <div key={item.id} className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-border transition hover:border-primary/60">
+                                            <button type="button" className="block w-full cursor-zoom-in text-left" onClick={() => setDetail(item)} aria-label={`查看 ${item.title}`}>
+                                                <div className="aspect-square w-full bg-muted">
+                                                    {item.coverKey ? <ImageThumbnail storageKey={item.coverKey} alt={item.title} className="size-full object-cover" /> : <div className="grid size-full place-items-center text-muted-foreground"><ImageIcon className="size-6" /></div>}
+                                                </div>
+                                                <div className="p-2">
+                                                    <div className="line-clamp-1 text-[11px] text-muted-foreground">{item.model}</div>
+                                                </div>
+                                            </button>
+                                            <button type="button" aria-label="取消收藏" onClick={() => { remove(item.id); toast.success("已取消收藏", workbenchMessageOptions.success); }}
+                                                className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-background/85 text-primary opacity-0 backdrop-blur transition group-hover:opacity-100 focus-visible:opacity-100">
+                                                <Star className="size-4 fill-current" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
                         ))}
                     </div>
                     {!visible.length && <ListEmpty className="py-16" text={items.length ? "没有找到匹配的提示词" : "还没有收藏，在创作页的生成记录上点星标即可"} />}

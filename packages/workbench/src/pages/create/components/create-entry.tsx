@@ -64,11 +64,13 @@ export function CreateEntry({ log, actions, hidePrompt = false }: { log: CreateL
 }
 
 function CollectPromptButton({ log }: { log: CreateLog }) {
-    const collected = usePromptCollectionStore((state) => state.items.some((item) => item.prompt === normalizePrompt(log.prompt)));
-    const add = usePromptCollectionStore((state) => state.add);
     // 只存本地 storageKey；纯 Web 直连的 dataUrl 太大，不入库，卡片退化为文字。
-    const first = log.kind === "image" ? log.images[0] : undefined;
-    const coverKey = first?.storageKey;
+    const coverKey = log.kind === "image" ? log.images[0]?.storageKey : undefined;
+    // 这里收藏的是「提示词 + 首图」，所以按首图判断；没有图时退回按提示词判断。
+    const collected = usePromptCollectionStore((state) => coverKey
+        ? state.items.some((item) => item.coverKey === coverKey)
+        : state.items.some((item) => item.prompt === normalizePrompt(log.prompt)));
+    const add = usePromptCollectionStore((state) => state.add);
     return (
         <Button
             variant="ghost"
@@ -77,7 +79,7 @@ function CollectPromptButton({ log }: { log: CreateLog }) {
             aria-pressed={collected}
             onClick={() => {
                 add({ prompt: log.prompt, kind: log.kind, model: log.model, config: log.config, sourceLogId: log.id }, coverKey);
-                toast.success(collected ? "已在提示词库中" : "已收藏到提示词库", workbenchMessageOptions.success);
+                toast.success(collected ? "已在提示词收藏中" : "已收藏到提示词收藏", workbenchMessageOptions.success);
             }}
         >
             <Star data-icon="inline-start" className={cn(collected && "fill-current")} />
@@ -116,8 +118,8 @@ function ImageResults({ log, actions }: { log: ImageLog; actions: CreateEntryAct
 }
 
 function CollectImageButton({ log, image }: { log: ImageLog; image: StoredOutputImage }) {
-    // 以这一张图作为封面收藏；同一条提示词重复收藏时只换封面并累加次数。
-    const collected = usePromptCollectionStore((state) => state.items.some((item) => item.prompt === normalizePrompt(log.prompt) && item.coverKey === image.storageKey));
+    // 生图是抽卡式产出，按图片判断是否已收藏，同一提示词的不同图各自独立。
+    const collected = usePromptCollectionStore((state) => state.items.some((item) => Boolean(image.storageKey) && item.coverKey === image.storageKey));
     const add = usePromptCollectionStore((state) => state.add);
     return (
         <ResultButton
@@ -125,7 +127,7 @@ function CollectImageButton({ log, image }: { log: ImageLog; image: StoredOutput
             icon={<Star className={cn("size-3.5", collected && "fill-current text-primary")} />}
             onClick={() => {
                 add({ prompt: log.prompt, kind: log.kind, model: log.model, config: log.config, sourceLogId: log.id }, image.storageKey);
-                toast.success(collected ? "已在提示词收藏中" : "已收藏这张图与提示词", workbenchMessageOptions.success);
+                toast.success(collected ? "这张图已在收藏中" : "已收藏这张图与提示词", workbenchMessageOptions.success);
             }}
         />
     );

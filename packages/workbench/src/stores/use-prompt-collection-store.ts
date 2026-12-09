@@ -45,7 +45,9 @@ type PromptCollectionStore = {
     remove: (id: string) => void;
     update: (id: string, patch: Partial<Pick<PromptCollection, "title" | "tags" | "prompt">>) => void;
     markUsed: (id: string) => void;
-    findByPrompt: (prompt: string) => PromptCollection | undefined;
+    /** 已收藏过这张图时返回原条目，用于按钮显示已收藏态。 */
+    findByImage: (coverKey?: string) => PromptCollection | undefined;
+    isPromptCollected: (prompt: string) => boolean;
 };
 
 function titleOf(prompt: string) {
@@ -59,13 +61,9 @@ export const usePromptCollectionStore = create<PromptCollectionStore>()(
             items: [],
             add: (draft, coverKey) => {
                 const prompt = normalizePrompt(draft.prompt);
-                const existing = get().findByPrompt(prompt);
-                // 同一段提示词只保留一条，重复收藏只累加使用次数并置顶。
-                if (existing) {
-                    const next = { ...existing, useCount: existing.useCount + 1, usedAt: Date.now(), coverKey: coverKey ?? existing.coverKey };
-                    publish({ items: [next, ...get().items.filter((item) => item.id !== existing.id)] });
-                    return next;
-                }
+                // 生图是抽卡式产出，同一提示词的不同图片各自收藏，只拦重复点同一张图。
+                const existing = coverKey ? get().findByImage(coverKey) : undefined;
+                if (existing) return existing;
                 const item: PromptCollection = {
                     id: nanoid(),
                     title: titleOf(prompt),
@@ -90,9 +88,10 @@ export const usePromptCollectionStore = create<PromptCollectionStore>()(
             markUsed: (id) => publish({
                 items: get().items.map((item) => (item.id === id ? { ...item, useCount: item.useCount + 1, usedAt: Date.now() } : item)),
             }),
-            findByPrompt: (prompt) => {
+            findByImage: (coverKey) => coverKey ? get().items.find((item) => item.coverKey === coverKey) : undefined,
+            isPromptCollected: (prompt) => {
                 const value = normalizePrompt(prompt);
-                return get().items.find((item) => item.prompt === value);
+                return get().items.some((item) => item.prompt === value);
             },
         }),
         {
