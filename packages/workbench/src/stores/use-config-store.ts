@@ -44,6 +44,9 @@ export type AiConfig = {
     background: string;
     count: string;
     canvasImageCount: string;
+    imageOutputFormat: string;
+    gifFrameCount: string;
+    gifFrameDurationMs: string;
     proxyEnabled: boolean;
     proxyUrl: string;
     autoFocusOnSelect: boolean;
@@ -84,6 +87,9 @@ export const defaultConfig: AiConfig = {
     background: "",
     count: "1",
     canvasImageCount: "3",
+    imageOutputFormat: "png",
+    gifFrameCount: "9",
+    gifFrameDurationMs: "200",
     proxyEnabled: false,
     proxyUrl: DEFAULT_LOCAL_PROXY_URL,
     autoFocusOnSelect: false,

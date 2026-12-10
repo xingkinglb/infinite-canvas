@@ -36,10 +36,18 @@ const fields = {
     model,
     prompt,
     n: count,
-    output_format: "png",
+    output_format: options.outputFormat === "gif" ? "gif" : "png",
 };
-if (size) {
+// GIF 只支持默认 512x512（帧尺寸），带 size 会被上游 400 拒绝；参考图编辑不支持 GIF，回退 PNG。
+const isGif = fields.output_format === "gif" && !images.length;
+if (!isGif && size) {
     fields.size = size;
+}
+if (isGif && Number.isInteger(Number(options.frameCount))) {
+    fields.frame_count = Number(options.frameCount);
+}
+if (isGif && Number.isInteger(Number(options.frameDurationMs))) {
+    fields.frame_duration_ms = Number(options.frameDurationMs);
 }
 if (quality) {
     fields.quality = quality;

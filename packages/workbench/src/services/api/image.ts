@@ -80,6 +80,9 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             quality: config.quality,
             count: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1))),
             background: config.background,
+            outputFormat: config.imageOutputFormat === "gif" ? "gif" : "png",
+            frameCount: config.imageOutputFormat === "gif" ? Math.max(2, Math.min(16, Math.floor(Number(config.gifFrameCount) || 9))) : undefined,
+            frameDurationMs: config.imageOutputFormat === "gif" ? Math.max(20, Math.min(2000, Math.floor(Number(config.gifFrameDurationMs) || 200))) : undefined,
         },
     }, options);
     return result.map((dataUrl) => ({ id: nanoid(), dataUrl }));

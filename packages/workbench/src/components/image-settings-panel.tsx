@@ -23,7 +23,7 @@ export const imageScaleOptions = mediaScaleOptions.map((value) => ({ value, labe
 
 type ImageSettingsPanelProps = {
     config: AiConfig;
-    onConfigChange: (key: "quality" | "size" | "count" | "background", value: string) => void;
+    onConfigChange: (key: "quality" | "size" | "count" | "background" | "imageOutputFormat" | "gifFrameCount" | "gifFrameDurationMs", value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -37,6 +37,9 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
     const count = Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1));
     const activeSize = config.size || "auto";
     const transparentBackground = config.background === "transparent";
+    const outputFormat = config.imageOutputFormat === "gif" ? "gif" : "png";
+    const gifFrameCount = Math.max(2, Math.min(16, Math.floor(Number(config.gifFrameCount) || 9)));
+    const gifFrameDurationMs = Math.max(20, Math.min(2000, Math.floor(Number(config.gifFrameDurationMs) || 200)));
     const selectedScale = inferMediaScale(activeSize);
     const selectedRatio = inferMediaRatio(activeSize);
     const dimensions = readMediaDimensions(activeSize, selectedScale, selectedRatio);
@@ -134,6 +137,47 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 <span className="shrink-0" onMouseDown={(event) => event.stopPropagation()}>
                     <ParameterSwitch label="透明背景" checked={transparentBackground} onChange={(checked) => onConfigChange("background", checked ? "transparent" : "")} />
                 </span>
+            </div>
+            <div className="space-y-2.5">
+                <SettingTitle color={theme.node.muted}>输出格式</SettingTitle>
+                <div className="grid grid-cols-4 gap-2.5">
+                    <OptionPill selected={outputFormat === "png"} theme={theme} onClick={() => onConfigChange("imageOutputFormat", "png")}>PNG</OptionPill>
+                    <OptionPill selected={outputFormat === "gif"} theme={theme} onClick={() => onConfigChange("imageOutputFormat", "gif")}>GIF</OptionPill>
+                </div>
+                {outputFormat === "gif" ? (
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <label className="flex items-center gap-2 text-xs" style={{ color: theme.node.muted }}>
+                            帧数
+                            <input
+                                type="number"
+                                min={2}
+                                max={16}
+                                value={gifFrameCount}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onChange={(event) => onConfigChange("gifFrameCount", event.target.value)}
+                                className="h-8 w-full min-w-0 rounded-lg border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                        </label>
+                        <label className="flex items-center gap-2 text-xs" style={{ color: theme.node.muted }}>
+                            帧时长 ms
+                            <input
+                                type="number"
+                                min={20}
+                                max={2000}
+                                step={10}
+                                value={gifFrameDurationMs}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onChange={(event) => onConfigChange("gifFrameDurationMs", event.target.value)}
+                                className="h-8 w-full min-w-0 rounded-lg border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                        </label>
+                    </div>
+                ) : null}
+                {outputFormat === "gif" ? (
+                    <p className="text-xs" style={{ color: theme.node.muted, opacity: 0.75 }}>
+                        GIF 仅支持文生图，帧尺寸固定 512×512；帧数 2-16，帧时长 20-2000ms
+                    </p>
+                ) : null}
             </div>
             {fixedRatio ? null : <div className="space-y-2.5">
                     <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
